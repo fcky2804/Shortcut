@@ -25,6 +25,7 @@ public class MainActivity extends Activity {
     private static final int SHIZUKU_REQUEST_CODE = 1001;
     private TextView processLimitBtn;
     private TextView refreshRateBtn;
+    private Switch perfSwitch;
 
     private final String[] PROCESS_LABELS = {
         "Batas standar",
@@ -85,16 +86,16 @@ public class MainActivity extends Activity {
             }
         });
 
-        // 2. Toggle Mode Performa Tinggi via Shizuku
-        addSimpleToggle(layout, "Mode Performa Tinggi",
-                readSystem("high_performance_mode_on") == 1,
+        // 2. Toggle Mode Performa Tinggi via Shizuku (menggunakan performance_mode_enable)
+        perfSwitch = addSimpleToggle(layout, "Mode Performa Tinggi",
+                readSystem("performance_mode_enable") == 1,
                 (btn, isChecked) -> {
                     if (!ensureShizukuPermission()) {
                         btn.setChecked(!isChecked);
                         return;
                     }
                     String val = isChecked ? "1" : "0";
-                    boolean ok = runShizukuCommand("settings put system high_performance_mode_on " + val);
+                    boolean ok = runShizukuCommand("settings put system performance_mode_enable " + val);
                     if (!ok) {
                         Toast.makeText(this, "Gagal menjalankan perintah Shizuku", Toast.LENGTH_SHORT).show();
                         btn.setChecked(!isChecked);
@@ -143,6 +144,22 @@ public class MainActivity extends Activity {
         super.onResume();
         updateProcessLimitLabel();
         updateRefreshRateLabel();
+        if (perfSwitch != null) {
+            perfSwitch.setOnCheckedChangeListener(null);
+            perfSwitch.setChecked(readSystem("performance_mode_enable") == 1);
+            perfSwitch.setOnCheckedChangeListener((btn, isChecked) -> {
+                if (!ensureShizukuPermission()) {
+                    btn.setChecked(!isChecked);
+                    return;
+                }
+                String val = isChecked ? "1" : "0";
+                boolean ok = runShizukuCommand("settings put system performance_mode_enable " + val);
+                if (!ok) {
+                    Toast.makeText(this, "Gagal menjalankan perintah Shizuku", Toast.LENGTH_SHORT).show();
+                    btn.setChecked(!isChecked);
+                }
+            });
+        }
     }
 
     private void updateProcessLimitLabel() {
@@ -310,7 +327,7 @@ public class MainActivity extends Activity {
         return btn;
     }
 
-    private void addSimpleToggle(LinearLayout parent, String label, boolean initialState, ToggleListener listener) {
+    private Switch addSimpleToggle(LinearLayout parent, String label, boolean initialState, ToggleListener listener) {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
@@ -336,6 +353,7 @@ public class MainActivity extends Activity {
 
         row.addView(sw);
         parent.addView(row, rowParams);
+        return sw;
     }
 
     private int readSystem(String key) {
