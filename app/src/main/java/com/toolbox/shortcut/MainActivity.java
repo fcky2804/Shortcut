@@ -2,8 +2,8 @@ package com.toolbox.shortcut;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.graphics.Color;
-import android.net.Uri;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.view.Gravity;
@@ -13,7 +13,13 @@ import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.lang.reflect.Method;
+
+import rikka.shizuku.Shizuku;
+
 public class MainActivity extends Activity {
+
+    private static final int SHIZUKU_REQUEST_CODE = 1001;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -44,38 +50,32 @@ public class MainActivity extends Activity {
             }
         });
 
-        // 2. Toggle Mode Performa Tinggi (Realme UI - Settings.System)
+        // 2. Toggle Mode Performa Tinggi via Shizuku
         addSimpleToggle(layout, "Mode Performa Tinggi",
                 readSystem("high_performance_mode_on") == 1,
                 (btn, isChecked) -> {
-                    if (!Settings.System.canWrite(this)) {
-                        Toast.makeText(this, "Aktifkan izin 'Ubah pengaturan sistem' dulu", Toast.LENGTH_LONG).show();
-                        Intent intent = new Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS);
-                        intent.setData(Uri.parse("package:" + getPackageName()));
-                        startActivity(intent);
+                    if (!ensureShizukuPermission()) {
                         btn.setChecked(!isChecked);
                         return;
                     }
-                    try {
-                        Settings.System.putInt(getContentResolver(), "high_performance_mode_on", isChecked ? 1 : 0);
-                    } catch (Exception e) {
-                        Toast.makeText(this, "Gagal: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+                    String val = isChecked ? "1" : "0";
+                    boolean ok = runShizukuCommand("settings put system high_performance_mode_on " + val);
+                    if (!ok) {
+                        Toast.makeText(this, "Gagal menjalankan perintah Shizuku", Toast.LENGTH_SHORT).show();
                         btn.setChecked(!isChecked);
                     }
                 });
 
-        // 3. Toggle Navigasi Gestur Realme UI (Ubah 3 key sekaligus)
+        // 3. Toggle Navigasi Gestur Realme UI
         addSimpleToggle(layout, "Navigasi Gestur (Off = Tombol)",
                 readSecure("navigation_mode") == 2 || readSecure("hide_navigationbar_enable") == 3,
                 (btn, isChecked) -> {
                     try {
                         if (isChecked) {
-                            // Mode Gestur
                             Settings.Secure.putInt(getContentResolver(), "navigation_mode", 2);
                             Settings.Secure.putInt(getContentResolver(), "hide_navigationbar_enable", 3);
                             Settings.Secure.putInt(getContentResolver(), "navigation_gesture", 1);
                         } else {
-                            // Mode 3 Tombol
                             Settings.Secure.putInt(getContentResolver(), "navigation_mode", 0);
                             Settings.Secure.putInt(getContentResolver(), "hide_navigationbar_enable", 0);
                             Settings.Secure.putInt(getContentResolver(), "navigation_gesture", 0);
@@ -86,19 +86,38 @@ public class MainActivity extends Activity {
                     }
                 });
 
-        // 4. Tombol Cadangan Buka Pengaturan Navigasi
-        addButton(layout, "Buka Pengaturan Navigasi", () -> {
-            try {
-                Intent intent = new Intent("android.settings.SYSTEM_NAVIGATION_SETTINGS");
-                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                startActivity(intent);
-            } catch (Exception e) {
-                startActivity(new Intent(Settings.ACTION_SETTINGS));
-            }
-        });
-
         scroll.addView(layout);
         setContentView(scroll);
+    }
+
+    private boolean ensureShizukuPermission() {
+        try {
+            if (!Shizuku.pingBinder()) {
+                Toast.makeText(this, "Shizuku belum berjalan", Toast.LENGTH_SHORT).show();
+                return false;
+            }
+            if (Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED) {
+                Shizuku.requestPermission(SHIZUKU_REQUEST_CODE);
+                return false;
+            }
+            return true;
+        } catch (Throwable t) {
+            Toast.makeText(this, "Shizuku tidak tersedia", Toast.LENGTH_SHORT).show();
+            return false;
+        }
+    }
+
+    private boolean runShizukuCommand(String command) {
+        try {
+            Method newProcess = Shizuku.class.getDeclaredMethod(
+                    "newProcess", String[].class, String[].class, String.class);
+            newProcess.setAccessible(true);
+            Process process = (Process) newProcess.invoke(
+                    null, new String[]{"sh", "-c", command}, null, null);
+            return process != null && process.waitFor() == 0;
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     interface ToggleListener {
