@@ -2,6 +2,7 @@ package com.toolbox.shortcut;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.ComponentName;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
@@ -25,7 +26,6 @@ public class MainActivity extends Activity {
     private static final int SHIZUKU_REQUEST_CODE = 1001;
     private TextView processLimitBtn;
     private TextView refreshRateBtn;
-    private Switch perfSwitch;
 
     private final String[] PROCESS_LABELS = {
         "Batas standar",
@@ -86,21 +86,8 @@ public class MainActivity extends Activity {
             }
         });
 
-        // 2. Toggle Mode Performa Tinggi via Shizuku (menggunakan performance_mode_enable)
-        perfSwitch = addSimpleToggle(layout, "Mode Performa Tinggi",
-                readSystem("performance_mode_enable") == 1,
-                (btn, isChecked) -> {
-                    if (!ensureShizukuPermission()) {
-                        btn.setChecked(!isChecked);
-                        return;
-                    }
-                    String val = isChecked ? "1" : "0";
-                    boolean ok = runShizukuCommand("settings put system performance_mode_enable " + val);
-                    if (!ok) {
-                        Toast.makeText(this, "Gagal menjalankan perintah Shizuku", Toast.LENGTH_SHORT).show();
-                        btn.setChecked(!isChecked);
-                    }
-                });
+        // 2. Pintasan 1 Ketuk Langsung ke Halaman Mode Performa
+        addButton(layout, "Mode Performa", this::openPerformanceMode);
 
         // 3. Toggle Navigasi Gestur Realme UI via Shizuku
         addSimpleToggle(layout, "Navigasi Gestur (Off = Tombol)",
@@ -144,21 +131,31 @@ public class MainActivity extends Activity {
         super.onResume();
         updateProcessLimitLabel();
         updateRefreshRateLabel();
-        if (perfSwitch != null) {
-            perfSwitch.setOnCheckedChangeListener(null);
-            perfSwitch.setChecked(readSystem("performance_mode_enable") == 1);
-            perfSwitch.setOnCheckedChangeListener((btn, isChecked) -> {
-                if (!ensureShizukuPermission()) {
-                    btn.setChecked(!isChecked);
-                    return;
+    }
+
+    private void openPerformanceMode() {
+        try {
+            Intent intent = new Intent();
+            intent.setComponent(new ComponentName(
+                    "com.coloros.oppoguardelf",
+                    "com.coloros.powermanager.fuelgaue.PerformanceModeActivity"
+            ));
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(intent);
+        } catch (Exception e) {
+            try {
+                // Coba buka lewat Shizuku kalau activity diproteksi sistem
+                if (Shizuku.pingBinder() && Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED) {
+                    boolean ok = runShizukuCommand("am start -n com.coloros.oppoguardelf/com.coloros.powermanager.fuelgaue.PerformanceModeActivity");
+                    if (ok) return;
                 }
-                String val = isChecked ? "1" : "0";
-                boolean ok = runShizukuCommand("settings put system performance_mode_enable " + val);
-                if (!ok) {
-                    Toast.makeText(this, "Gagal menjalankan perintah Shizuku", Toast.LENGTH_SHORT).show();
-                    btn.setChecked(!isChecked);
-                }
-            });
+                // Cadangan terakhir: buka halaman Baterai
+                Intent fallback = new Intent(Intent.ACTION_POWER_USAGE_SUMMARY);
+                fallback.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(fallback);
+            } catch (Exception ex) {
+                Toast.makeText(this, "Gagal membuka Mode Performa", Toast.LENGTH_SHORT).show();
+            }
         }
     }
 
@@ -354,14 +351,6 @@ public class MainActivity extends Activity {
         row.addView(sw);
         parent.addView(row, rowParams);
         return sw;
-    }
-
-    private int readSystem(String key) {
-        try {
-            return Settings.System.getInt(getContentResolver(), key, 0);
-        } catch (Exception ignored) {
-            return 0;
-        }
     }
 
     private int readSecure(String key) {
