@@ -23,6 +23,25 @@ import rikka.shizuku.ShizukuBinderWrapper;
 public class MainActivity extends Activity {
 
     private static final int SHIZUKU_REQUEST_CODE = 1001;
+    private TextView processLimitBtn;
+
+    private final String[] PROCESS_LABELS = {
+        "Batas standar",
+        "Tidak ada proses latar belakang",
+        "Paling banyak 1 proses",
+        "Paling banyak 2 proses",
+        "Paling banyak 3 proses",
+        "Paling banyak 4 proses"
+    };
+    private final String[] PROCESS_SHORT_LABELS = {
+        "Standar",
+        "0 proses",
+        "1 proses",
+        "2 proses",
+        "3 proses",
+        "4 proses"
+    };
+    private final int[] PROCESS_VALUES = {-1, 0, 1, 2, 3, 4};
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -94,51 +113,88 @@ public class MainActivity extends Activity {
                     }
                 });
 
-        // 4. Tombol Popup Batas Proses Latar Belakang (Standar s/d 4)
-        addButton(layout, "Batas Proses Latar Belakang", this::showProcessLimitDialog);
+        // 4. Tombol Popup Batas Proses Latar Belakang + Indikator Aktif
+        processLimitBtn = addButton(layout, "Batas Proses Latar Belakang", this::showProcessLimitDialog);
+        updateProcessLimitLabel();
 
         scroll.addView(layout);
         setContentView(scroll);
     }
 
+    @Override
+    protected void onResume() {
+        super.onResume();
+        updateProcessLimitLabel();
+    }
+
+    private void updateProcessLimitLabel() {
+        if (processLimitBtn == null) return;
+        int current = getProcessLimitViaShizuku();
+        int idx = indexOfValue(current);
+        if (idx >= 0) {
+            processLimitBtn.setText("Batas Proses: " + PROCESS_SHORT_LABELS[idx]);
+        } else {
+            processLimitBtn.setText("Batas Proses Latar Belakang");
+        }
+    }
+
     private void showProcessLimitDialog() {
-        String[] labels = {
-            "Batas standar",
-            "Tidak ada proses latar belakang",
-            "Paling banyak 1 proses",
-            "Paling banyak 2 proses",
-            "Paling banyak 3 proses",
-            "Paling banyak 4 proses"
-        };
-        int[] values = {-1, 0, 1, 2, 3, 4};
+        if (!ensureShizukuPermission()) {
+            return;
+        }
+        int current = getProcessLimitViaShizuku();
+        int checkedItem = indexOfValue(current);
 
         AlertDialog.Builder builder = new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert);
         builder.setTitle("Batas Proses Latar Belakang");
-        builder.setItems(labels, (dialog, which) -> {
-            if (!ensureShizukuPermission()) {
-                return;
-            }
-            int limit = values[which];
+        builder.setSingleChoiceItems(PROCESS_LABELS, checkedItem, (dialog, which) -> {
+            int limit = PROCESS_VALUES[which];
             if (setProcessLimitViaShizuku(limit)) {
-                Toast.makeText(this, "Berhasil: " + labels[which], Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, "Berhasil: " + PROCESS_LABELS[which], Toast.LENGTH_SHORT).show();
+                updateProcessLimitLabel();
+                dialog.dismiss();
             } else {
                 Toast.makeText(this, "Gagal mengatur batas proses", Toast.LENGTH_SHORT).show();
             }
         });
+        builder.setNegativeButton("Batal", null);
         builder.show();
+    }
+
+    private int indexOfValue(int val) {
+        for (int i = 0; i < PROCESS_VALUES.length; i++) {
+            if (PROCESS_VALUES[i] == val) return i;
+        }
+        return -1;
+    }
+
+    private Object getActivityManagerViaShizuku() throws Exception {
+        Class<?> smClass = Class.forName("android.os.ServiceManager");
+        Method getService = smClass.getMethod("getService", String.class);
+        IBinder binder = (IBinder) getService.invoke(null, "activity");
+        IBinder wrapped = new ShizukuBinderWrapper(binder);
+
+        Class<?> stubClass = Class.forName("android.app.IActivityManager$Stub");
+        Method asInterface = stubClass.getMethod("asInterface", IBinder.class);
+        return asInterface.invoke(null, wrapped);
+    }
+
+    private int getProcessLimitViaShizuku() {
+        try {
+            if (!Shizuku.pingBinder() || Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED) {
+                return -99;
+            }
+            Object iActivityManager = getActivityManagerViaShizuku();
+            Method getProcessLimit = iActivityManager.getClass().getMethod("getProcessLimit");
+            return (int) getProcessLimit.invoke(iActivityManager);
+        } catch (Exception e) {
+            return -99;
+        }
     }
 
     private boolean setProcessLimitViaShizuku(int limit) {
         try {
-            Class<?> smClass = Class.forName("android.os.ServiceManager");
-            Method getService = smClass.getMethod("getService", String.class);
-            IBinder binder = (IBinder) getService.invoke(null, "activity");
-            IBinder wrapped = new ShizukuBinderWrapper(binder);
-
-            Class<?> stubClass = Class.forName("android.app.IActivityManager$Stub");
-            Method asInterface = stubClass.getMethod("asInterface", IBinder.class);
-            Object iActivityManager = asInterface.invoke(null, wrapped);
-
+            Object iActivityManager = getActivityManagerViaShizuku();
             Method setProcessLimit = iActivityManager.getClass().getMethod("setProcessLimit", int.class);
             setProcessLimit.invoke(iActivityManager, limit);
             return true;
@@ -181,7 +237,7 @@ public class MainActivity extends Activity {
         void onToggle(Switch btn, boolean isChecked);
     }
 
-    private void addButton(LinearLayout parent, String label, Runnable action) {
+    private TextView addButton(LinearLayout parent, String label, Runnable action) {
         TextView btn = new TextView(this);
         btn.setText(label);
         btn.setTextSize(16);
@@ -196,6 +252,7 @@ public class MainActivity extends Activity {
 
         btn.setOnClickListener(v -> action.run());
         parent.addView(btn, params);
+        return btn;
     }
 
     private void addSimpleToggle(LinearLayout parent, String label, boolean initialState, ToggleListener listener) {
