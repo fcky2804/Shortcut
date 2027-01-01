@@ -66,22 +66,29 @@ public class MainActivity extends Activity {
                     }
                 });
 
-        // 3. Toggle Navigasi Gestur Realme UI
+        // 3. Toggle Navigasi Gestur Realme UI via Shizuku (Tanpa perlu pm grant!)
         addSimpleToggle(layout, "Navigasi Gestur (Off = Tombol)",
                 readSecure("navigation_mode") == 2 || readSecure("hide_navigationbar_enable") == 3,
                 (btn, isChecked) -> {
-                    try {
-                        if (isChecked) {
-                            Settings.Secure.putInt(getContentResolver(), "navigation_mode", 2);
-                            Settings.Secure.putInt(getContentResolver(), "hide_navigationbar_enable", 3);
-                            Settings.Secure.putInt(getContentResolver(), "navigation_gesture", 1);
-                        } else {
-                            Settings.Secure.putInt(getContentResolver(), "navigation_mode", 0);
-                            Settings.Secure.putInt(getContentResolver(), "hide_navigationbar_enable", 0);
-                            Settings.Secure.putInt(getContentResolver(), "navigation_gesture", 0);
-                        }
-                    } catch (Exception e) {
-                        Toast.makeText(this, "Izin ADB/Shizuku belum aktif", Toast.LENGTH_SHORT).show();
+                    if (!ensureShizukuPermission()) {
+                        btn.setChecked(!isChecked);
+                        return;
+                    }
+                    String cmd;
+                    if (isChecked) {
+                        // Mode Gestur
+                        cmd = "settings put secure navigation_mode 2 && " +
+                              "settings put secure hide_navigationbar_enable 3 && " +
+                              "settings put secure navigation_gesture 1";
+                    } else {
+                        // Mode 3 Tombol
+                        cmd = "settings put secure navigation_mode 0 && " +
+                              "settings put secure hide_navigationbar_enable 0 && " +
+                              "settings put secure navigation_gesture 0";
+                    }
+                    boolean ok = runShizukuCommand(cmd);
+                    if (!ok) {
+                        Toast.makeText(this, "Gagal mengubah navigasi via Shizuku", Toast.LENGTH_SHORT).show();
                         btn.setChecked(!isChecked);
                     }
                 });
