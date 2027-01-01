@@ -33,7 +33,7 @@ public class MainActivity extends Activity {
         layout.setPadding(48, 80, 48, 60);
 
         TextView title = new TextView(this);
-        title.setText("Sakelar Cepat");
+        title.setText("Shortcut");
         title.setTextSize(22);
         title.setTextColor(Color.WHITE);
         title.setPadding(0, 0, 0, 48);
