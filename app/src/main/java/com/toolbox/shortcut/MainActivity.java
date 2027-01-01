@@ -24,6 +24,7 @@ public class MainActivity extends Activity {
 
     private static final int SHIZUKU_REQUEST_CODE = 1001;
     private TextView processLimitBtn;
+    private TextView refreshRateBtn;
 
     private final String[] PROCESS_LABELS = {
         "Batas standar",
@@ -42,6 +43,18 @@ public class MainActivity extends Activity {
         "4 proses"
     };
     private final int[] PROCESS_VALUES = {-1, 0, 1, 2, 3, 4};
+
+    private final String[] REFRESH_LABELS = {
+        "Pilih otomatis",
+        "90 Hz",
+        "60 Hz"
+    };
+    private final String[] REFRESH_SHORT_LABELS = {
+        "Otomatis",
+        "90 Hz",
+        "60 Hz"
+    };
+    private final int[] REFRESH_VALUES = {0, 1, 2};
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -117,6 +130,10 @@ public class MainActivity extends Activity {
         processLimitBtn = addButton(layout, "Batas Proses Latar Belakang", this::showProcessLimitDialog);
         updateProcessLimitLabel();
 
+        // 5. Tombol Popup Tingkat Penyegaran Layar (Refresh Rate) + Indikator Aktif
+        refreshRateBtn = addButton(layout, "Refresh Rate", this::showRefreshRateDialog);
+        updateRefreshRateLabel();
+
         scroll.addView(layout);
         setContentView(scroll);
     }
@@ -125,16 +142,28 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         updateProcessLimitLabel();
+        updateRefreshRateLabel();
     }
 
     private void updateProcessLimitLabel() {
         if (processLimitBtn == null) return;
         int current = getProcessLimitViaShizuku();
-        int idx = indexOfValue(current);
+        int idx = indexOfValue(PROCESS_VALUES, current);
         if (idx >= 0) {
             processLimitBtn.setText("Batas Proses: " + PROCESS_SHORT_LABELS[idx]);
         } else {
             processLimitBtn.setText("Batas Proses Latar Belakang");
+        }
+    }
+
+    private void updateRefreshRateLabel() {
+        if (refreshRateBtn == null) return;
+        int current = readSecure("coloros_screen_refresh_rate");
+        int idx = indexOfValue(REFRESH_VALUES, current);
+        if (idx >= 0) {
+            refreshRateBtn.setText("Refresh Rate: " + REFRESH_SHORT_LABELS[idx]);
+        } else {
+            refreshRateBtn.setText("Refresh Rate");
         }
     }
 
@@ -143,7 +172,7 @@ public class MainActivity extends Activity {
             return;
         }
         int current = getProcessLimitViaShizuku();
-        int checkedItem = indexOfValue(current);
+        int checkedItem = indexOfValue(PROCESS_VALUES, current);
 
         AlertDialog.Builder builder = new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert);
         builder.setTitle("Batas Proses Latar Belakang");
@@ -161,9 +190,35 @@ public class MainActivity extends Activity {
         builder.show();
     }
 
-    private int indexOfValue(int val) {
-        for (int i = 0; i < PROCESS_VALUES.length; i++) {
-            if (PROCESS_VALUES[i] == val) return i;
+    private void showRefreshRateDialog() {
+        if (!ensureShizukuPermission()) {
+            return;
+        }
+        int current = readSecure("coloros_screen_refresh_rate");
+        int checkedItem = indexOfValue(REFRESH_VALUES, current);
+
+        AlertDialog.Builder builder = new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert);
+        builder.setTitle("Tingkat Penyegaran Layar");
+        builder.setSingleChoiceItems(REFRESH_LABELS, checkedItem, (dialog, which) -> {
+            int mode = REFRESH_VALUES[which];
+            String peak = (mode == 2) ? "60" : "90";
+            String cmd = "settings put secure coloros_screen_refresh_rate " + mode +
+                         " && settings put system peak_refresh_rate " + peak;
+            if (runShizukuCommand(cmd)) {
+                Toast.makeText(this, "Berhasil: " + REFRESH_LABELS[which], Toast.LENGTH_SHORT).show();
+                updateRefreshRateLabel();
+                dialog.dismiss();
+            } else {
+                Toast.makeText(this, "Gagal mengubah refresh rate", Toast.LENGTH_SHORT).show();
+            }
+        });
+        builder.setNegativeButton("Batal", null);
+        builder.show();
+    }
+
+    private int indexOfValue(int[] array, int val) {
+        for (int i = 0; i < array.length; i++) {
+            if (array[i] == val) return i;
         }
         return -1;
     }
