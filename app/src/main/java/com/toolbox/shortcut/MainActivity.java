@@ -94,7 +94,6 @@ public class MainActivity extends Activity {
         title.setPadding(0, 0, 0, 48);
         layout.addView(title);
 
-        // 1. Tombol Masuk Opsi Developer
         addButton(layout, "Buka Opsi Developer", () -> {
             try {
                 Intent intent = new Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS);
@@ -105,10 +104,8 @@ public class MainActivity extends Activity {
             }
         });
 
-        // 2. Pintasan ke Halaman Baterai (Mode Performa)
         addButton(layout, "Mode Performa (Baterai)", this::openPerformanceMode);
 
-        // 3. Toggle Navigasi Gestur Realme UI via Shizuku
         addSimpleToggle(layout, "Navigasi Gestur (Off = Tombol)",
                 readSecure("navigation_mode") == 2 || readSecure("hide_navigationbar_enable") == 3,
                 (btn, isChecked) -> {
@@ -133,15 +130,12 @@ public class MainActivity extends Activity {
                     }
                 });
 
-        // 4. Tombol Popup Batas Proses Latar Belakang + Indikator Aktif
         processLimitBtn = addButton(layout, "Batas Proses Latar Belakang", this::showProcessLimitDialog);
         updateProcessLimitLabel();
 
-        // 5. Tombol Popup Tingkat Penyegaran Layar (Refresh Rate) + Indikator Aktif
         refreshRateBtn = addButton(layout, "Refresh Rate", this::showRefreshRateDialog);
         updateRefreshRateLabel();
 
-        // 6. Tombol Popup DNS Pribadi (Preset + Tambah/Hapus)
         dnsBtn = addButton(layout, "DNS Pribadi", this::showDnsDialog);
         updateDnsLabel();
 
@@ -494,4 +488,109 @@ public class MainActivity extends Activity {
     private boolean setProcessLimitViaShizuku(int limit) {
         try {
             Object iActivityManager = getActivityManagerViaShizuku();
-            Method setProcessLimit = iActivityManager
+            Method setProcessLimit = iActivityManager.getClass().getMethod("setProcessLimit", int.class);
+            setProcessLimit.invoke(iActivityManager, limit);
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private boolean ensureShizukuPermission() {
+        try {
+            if (!Shizuku.pingBinder()) {
+                Toast.makeText(this, "Shizuku belum berjalan", Toast.LENGTH_SHORT).show();
+                return false;
+            }
+            if (Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED) {
+                Shizuku.requestPermission(SHIZUKU_REQUEST_CODE);
+                return false;
+            }
+            return true;
+        } catch (Throwable t) {
+            Toast.makeText(this, "Shizuku tidak tersedia", Toast.LENGTH_SHORT).show();
+            return false;
+        }
+    }
+
+    private boolean runShizukuCommand(String command) {
+        try {
+            Method newProcess = Shizuku.class.getDeclaredMethod(
+                    "newProcess", String[].class, String[].class, String.class);
+            newProcess.setAccessible(true);
+            Process process = (Process) newProcess.invoke(
+                    null, new String[]{"sh", "-c", command}, null, null);
+            return process != null && process.waitFor() == 0;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    interface ToggleListener {
+        void onToggle(Switch btn, boolean isChecked);
+    }
+
+    private TextView addButton(LinearLayout parent, String label, Runnable action) {
+        TextView btn = new TextView(this);
+        btn.setText(label);
+        btn.setTextSize(16);
+        btn.setTextColor(Color.parseColor("#EEEEEE"));
+        btn.setBackgroundColor(Color.parseColor("#1F1F1F"));
+        btn.setPadding(36, 36, 36, 36);
+
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        params.setMargins(0, 12, 0, 12);
+
+        btn.setOnClickListener(v -> action.run());
+        parent.addView(btn, params);
+        return btn;
+    }
+
+    private Switch addSimpleToggle(LinearLayout parent, String label, boolean initialState, ToggleListener listener) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setBackgroundColor(Color.parseColor("#1F1F1F"));
+        row.setPadding(36, 28, 36, 28);
+
+        LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        rowParams.setMargins(0, 12, 0, 12);
+
+        TextView text = new TextView(this);
+        text.setText(label);
+        text.setTextSize(16);
+        text.setTextColor(Color.parseColor("#EEEEEE"));
+        LinearLayout.LayoutParams textParams = new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        row.addView(text, textParams);
+
+        Switch sw = new Switch(this);
+        sw.setChecked(initialState);
+        sw.setOnCheckedChangeListener((btn, isChecked) -> listener.onToggle((Switch) btn, isChecked));
+
+        row.addView(sw);
+        parent.addView(row, rowParams);
+        return sw;
+    }
+
+    private int readSecure(String key) {
+        try {
+            return Settings.Secure.getInt(getContentResolver(), key, 0);
+        } catch (Exception ignored) {
+            return 0;
+        }
+    }
+
+    private String readGlobalString(String key) {
+        try {
+            String val = Settings.Global.getString(getContentResolver(), key);
+            return val == null ? "" : val;
+        } catch (Exception ignored) {
+            return "";
+        }
+    }
+}
