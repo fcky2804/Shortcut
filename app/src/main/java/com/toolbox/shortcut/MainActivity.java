@@ -1,6 +1,7 @@
 package com.toolbox.shortcut;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
@@ -66,7 +67,7 @@ public class MainActivity extends Activity {
                     }
                 });
 
-        // 3. Toggle Navigasi Gestur Realme UI via Shizuku (Tanpa perlu pm grant!)
+        // 3. Toggle Navigasi Gestur Realme UI via Shizuku
         addSimpleToggle(layout, "Navigasi Gestur (Off = Tombol)",
                 readSecure("navigation_mode") == 2 || readSecure("hide_navigationbar_enable") == 3,
                 (btn, isChecked) -> {
@@ -76,12 +77,10 @@ public class MainActivity extends Activity {
                     }
                     String cmd;
                     if (isChecked) {
-                        // Mode Gestur
                         cmd = "settings put secure navigation_mode 2 && " +
                               "settings put secure hide_navigationbar_enable 3 && " +
                               "settings put secure navigation_gesture 1";
                     } else {
-                        // Mode 3 Tombol
                         cmd = "settings put secure navigation_mode 0 && " +
                               "settings put secure hide_navigationbar_enable 0 && " +
                               "settings put secure navigation_gesture 0";
@@ -93,8 +92,39 @@ public class MainActivity extends Activity {
                     }
                 });
 
+        // 4. Tombol Popup Batas Proses Latar Belakang (Standar s/d 4)
+        addButton(layout, "Batas Proses Latar Belakang", this::showProcessLimitDialog);
+
         scroll.addView(layout);
         setContentView(scroll);
+    }
+
+    private void showProcessLimitDialog() {
+        String[] labels = {
+            "Batas standar",
+            "Tidak ada proses latar belakang",
+            "Paling banyak 1 proses",
+            "Paling banyak 2 proses",
+            "Paling banyak 3 proses",
+            "Paling banyak 4 proses"
+        };
+        int[] values = {-1, 0, 1, 2, 3, 4};
+
+        AlertDialog.Builder builder = new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert);
+        builder.setTitle("Batas Proses Latar Belakang");
+        builder.setItems(labels, (dialog, which) -> {
+            if (!ensureShizukuPermission()) {
+                return;
+            }
+            int limit = values[which];
+            String cmd = "device_config put activity_manager max_cached_processes " + limit;
+            if (runShizukuCommand(cmd)) {
+                Toast.makeText(this, "Diatur ke: " + labels[which], Toast.LENGTH_SHORT).show();
+            } else {
+                Toast.makeText(this, "Gagal mengubah batas proses", Toast.LENGTH_SHORT).show();
+            }
+        });
+        builder.show();
     }
 
     private boolean ensureShizukuPermission() {
