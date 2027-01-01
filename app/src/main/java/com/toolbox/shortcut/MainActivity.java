@@ -6,6 +6,7 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.os.Bundle;
+import android.os.IBinder;
 import android.provider.Settings;
 import android.view.Gravity;
 import android.widget.LinearLayout;
@@ -17,6 +18,7 @@ import android.widget.Toast;
 import java.lang.reflect.Method;
 
 import rikka.shizuku.Shizuku;
+import rikka.shizuku.ShizukuBinderWrapper;
 
 public class MainActivity extends Activity {
 
@@ -117,14 +119,32 @@ public class MainActivity extends Activity {
                 return;
             }
             int limit = values[which];
-            String cmd = "device_config put activity_manager max_cached_processes " + limit;
-            if (runShizukuCommand(cmd)) {
-                Toast.makeText(this, "Diatur ke: " + labels[which], Toast.LENGTH_SHORT).show();
+            if (setProcessLimitViaShizuku(limit)) {
+                Toast.makeText(this, "Berhasil: " + labels[which], Toast.LENGTH_SHORT).show();
             } else {
-                Toast.makeText(this, "Gagal mengubah batas proses", Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, "Gagal mengatur batas proses", Toast.LENGTH_SHORT).show();
             }
         });
         builder.show();
+    }
+
+    private boolean setProcessLimitViaShizuku(int limit) {
+        try {
+            Class<?> smClass = Class.forName("android.os.ServiceManager");
+            Method getService = smClass.getMethod("getService", String.class);
+            IBinder binder = (IBinder) getService.invoke(null, "activity");
+            IBinder wrapped = new ShizukuBinderWrapper(binder);
+
+            Class<?> stubClass = Class.forName("android.app.IActivityManager$Stub");
+            Method asInterface = stubClass.getMethod("asInterface", IBinder.class);
+            Object iActivityManager = asInterface.invoke(null, wrapped);
+
+            Method setProcessLimit = iActivityManager.getClass().getMethod("setProcessLimit", int.class);
+            setProcessLimit.invoke(iActivityManager, limit);
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     private boolean ensureShizukuPermission() {
